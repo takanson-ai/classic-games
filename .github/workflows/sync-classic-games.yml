@@ -1,0 +1,80 @@
+name: Sync classic games
+on:
+  push:
+    paths: ['.github/workflows/sync-classic-games.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet pillow
+      - name: Merge preserved tags, crop OG image, replace index
+        run: |
+          python3 <<'PY'
+          import re, os
+          from PIL import Image
+          old = open('index.html', encoding='utf-8').read()
+          new = open('fei-xing-qi.html', encoding='utf-8').read()
+          head_old = old.split('</head>')[0]
+          keep_words = ('description','og:','twitter:','manifest','theme-color','apple-mobile','mobile-web-app','canonical','rel="icon"',"rel='icon'",'apple-touch-icon','application-name')
+          tags = []
+          for tag in re.findall(r'<(?:meta|link)\b[^>]*>', head_old, re.I):
+              low = tag.lower()
+              if any(k in low for k in keep_words):
+                  tag = tag.replace('og-image.webp', 'og-image.jpg')
+                  if ('og:image' in low or 'twitter:image' in low) and '.webp' in tag:
+                      tag = tag.replace('.webp', '.jpg')
+                  if tag not in tags:
+                      tags.append(tag)
+          joined = '\n'.join(tags)
+          if 'og:image"' not in joined and "og:image'" not in joined:
+              tags.append('<meta property="og:image" content="https://classic-games-takanson.vercel.app/og-image.jpg" />')
+          if 'og:image:width' not in joined:
+              tags.append('<meta property="og:image:width" content="1200" />')
+          if 'og:image:height' not in joined:
+              tags.append('<meta property="og:image:height" content="630" />')
+          if 'og:image:type' not in joined:
+              tags.append('<meta property="og:image:type" content="image/jpeg" />')
+          if 'twitter:image' not in joined:
+              tags.append('<meta name="twitter:image" content="https://classic-games-takanson.vercel.app/og-image.jpg" />')
+          if 'manifest' not in joined:
+              tags.append('<link rel="manifest" href="manifest.webmanifest" />')
+          print('Preserved head tags:')
+          print('\n'.join(tags))
+          if any('rel="icon"' in t or 'apple-touch-icon' in t for t in tags):
+              new = re.sub(r'<link rel="icon" href="data:," ?/>\s*', '', new, count=1)
+          new = new.replace('</title>', '</title>\n' + '\n'.join(tags), 1)
+          scripts = []
+          for s in re.findall(r'<script\b[^>]*>.*?</script>', old, re.I | re.S):
+              low = s.lower()
+              if any(k in low for k in ('pwa.js','_vercel/insights','serviceworker','analytics')) and s not in new and s not in scripts:
+                  scripts.append(s)
+          print('Preserved body scripts:', scripts)
+          if not any('pwa.js' in s for s in scripts):
+              scripts.append('<script src="pwa.js" defer></script>')
+          if not any('_vercel/insights' in s for s in scripts):
+              scripts.append('<script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments);};</script>')
+              scripts.append('<script defer src="/_vercel/insights/script.js"></script>')
+          new = new.replace('</body>', '\n'.join(scripts) + '\n</body>', 1)
+          im = Image.open('126614_18_1vty.jpg').convert('RGB')
+          w, h = im.size
+          print('Source screenshot size:', w, h)
+          y0 = int(h * 0.135)
+          ch = int(w * 630 / 1200)
+          crop = im.crop((0, y0, w, min(h, y0 + ch))).resize((1200, 630), Image.LANCZOS)
+          crop.save('og-image.jpg', quality=88, optimize=True)
+          open('index.html', 'w', encoding='utf-8').write(new)
+          for f in ('fei-xing-qi.html', '126614_18_1vty.jpg', '.github/workflows/sync-classic-games.yml'):
+              if os.path.exists(f):
+                  os.remove(f)
+          PY
+      - name: Commit and push
+        run: |
+          git config user.name 'takanson-ai'
+          git config user.email 'takanson-ai@users.noreply.github.com'
+          git add -A
+          git commit -m 'Sync fixed classic games build, preserve OG/PWA/analytics, add og-image.jpg'
+          git push
