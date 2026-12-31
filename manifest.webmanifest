@@ -1,0 +1,15 @@
+{
+  "name": "Classic Games by Takanson",
+  "short_name": "Classic Games",
+  "description": "Aeroplane Chess, Pinball, Chess, Sudoku, Chinese Checkers and Go.",
+  "lang": "zh-Hant",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#141b45",
+  "theme_color": "#141b45",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icon.svg", "sizes": "512x512", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}
